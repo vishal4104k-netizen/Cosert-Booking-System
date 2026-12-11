@@ -1,0 +1,15 @@
+{
+  "name": "concert-seat-booking-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scalable Concert Seat Booking System with atomic Redis+MongoDB concurrency control, BullMQ, Socket.IO, and Razorpay",
+  "scripts": {
+    "dev": "concurrently \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
+    "test": "npm test --prefix backend",
+    "build": "npm run build --prefix frontend",
+    "lint": "npm run lint --prefix backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
