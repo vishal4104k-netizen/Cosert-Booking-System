@@ -3,6 +3,8 @@ const dns = require('dns');
 const env = require('./env');
 
 let isConnected = false;
+let memoryReplSet = null;
+let usingInMemoryFallback = false;
 
 /**
  * On some Windows networks/VPNs, Node.js c-ares DNS defaults to 127.0.0.1 which
@@ -35,22 +37,53 @@ async function connectDB(uri = env.mongodbUri) {
 
   mongoose.set('strictQuery', true);
 
-  await mongoose.connect(uri, {
-    maxPoolSize: 50,
-    minPoolSize: 5,
-    serverSelectionTimeoutMS: 8000,
-    socketTimeoutMS: 45000
-  });
+  try {
+    await mongoose.connect(uri, {
+      maxPoolSize: 50,
+      minPoolSize: 5,
+      serverSelectionTimeoutMS: 8000,
+      socketTimeoutMS: 45000
+    });
+    isConnected = true;
+    usingInMemoryFallback = false;
+    return mongoose.connection;
+  } catch (err) {
+    // Development-only convenience fallback so the app can run locally with full
+    // replica-set ACID transactions even if Atlas credentials or local mongod are unavailable.
+    if (env.nodeEnv === 'development' && process.env.DEV_IN_MEMORY_FALLBACK !== 'false') {
+      console.warn(`[MongoDB] Primary connection failed (${err.message}).`);
+      console.warn('[MongoDB] Starting development MongoMemoryReplSet fallback...');
+      const { MongoMemoryReplSet } = require('mongodb-memory-server');
+      memoryReplSet = await MongoMemoryReplSet.create({
+        replSet: { count: 1, storageEngine: 'wiredTiger' }
+      });
+      await mongoose.connect(memoryReplSet.getUri(), {
+        maxPoolSize: 20,
+        minPoolSize: 2
+      });
+      await Promise.all(Object.values(mongoose.models).map((m) => m.createIndexes()));
+      isConnected = true;
+      usingInMemoryFallback = true;
+      return mongoose.connection;
+    }
+    throw err;
+  }
+}
 
-  isConnected = true;
-  return mongoose.connection;
+function isUsingInMemoryFallback() {
+  return usingInMemoryFallback;
 }
 
 async function disconnectDB() {
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }
+  if (memoryReplSet) {
+    await memoryReplSet.stop();
+    memoryReplSet = null;
+  }
   isConnected = false;
+  usingInMemoryFallback = false;
 }
 
 /**
@@ -82,5 +115,6 @@ async function runInTransaction(work) {
 module.exports = {
   connectDB,
   disconnectDB,
-  runInTransaction
+  runInTransaction,
+  isUsingInMemoryFallback
 };

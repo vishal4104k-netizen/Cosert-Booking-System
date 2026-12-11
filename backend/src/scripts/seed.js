@@ -4,10 +4,7 @@ const { Concert, CONCERT_STATUS } = require('../models/Concert');
 const { PlatformSettings, DEFAULT_ROLE_PERMISSIONS } = require('../models/PlatformSettings');
 const { generateSeatLayout } = require('../services/concertService');
 
-async function seed() {
-  await connectDB();
-  console.log('[Seed] Connected to MongoDB');
-
+async function seedDatabase() {
   // 1. Platform Settings
   await PlatformSettings.findOneAndUpdate(
     { key: 'global' },
@@ -63,7 +60,7 @@ async function seed() {
     if (u.role === ROLES.ADMIN) adminUser = existing;
   }
 
-  // 3. Seed Sample Concerts (including a 10,000-seat stadium show & an arena show)
+  // 3. Seed Sample Concerts
   const existingConcerts = await Concert.countDocuments();
   if (existingConcerts === 0) {
     const futureDate1 = new Date(Date.now() + 21 * 24 * 60 * 60 * 1000);
@@ -130,12 +127,21 @@ async function seed() {
 
     console.log('[Seed] Created 2 sample concerts with configured seat layouts');
   }
-
-  await disconnectDB();
-  console.log('[Seed] Done');
 }
 
-seed().catch((err) => {
-  console.error('[Seed Error]', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  (async () => {
+    try {
+      await connectDB();
+      console.log('[Seed] Connected to MongoDB');
+      await seedDatabase();
+      await disconnectDB();
+      console.log('[Seed] Done');
+    } catch (err) {
+      console.error('[Seed Error]', err);
+      process.exit(1);
+    }
+  })();
+}
+
+module.exports = { seedDatabase };

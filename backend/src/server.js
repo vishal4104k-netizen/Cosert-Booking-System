@@ -1,15 +1,21 @@
 const http = require('http');
 const env = require('./config/env');
-const { connectDB, disconnectDB } = require('./config/db');
+const { connectDB, disconnectDB, isUsingInMemoryFallback } = require('./config/db');
 const { connectRedis, disconnectRedis } = require('./config/redis');
 const { initSocket } = require('./services/socketService');
 const { initQueues, closeQueues } = require('./queues/bookingQueue');
+const { seedDatabase } = require('./scripts/seed');
 const app = require('./app');
 
 async function startServer() {
   try {
     await connectDB();
-    console.log('[MongoDB] Connected successfully');
+    if (isUsingInMemoryFallback()) {
+      console.warn('[MongoDB] Running in development in-memory Replica Set mode (data resets on restart)');
+      await seedDatabase();
+    } else {
+      console.log('[MongoDB] Connected successfully');
+    }
 
     const redis = await connectRedis();
     if (redis) {
